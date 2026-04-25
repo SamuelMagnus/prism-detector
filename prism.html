@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PRISM — AI Text Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #f5f0e8;
+  --surface: #faf7f2;
+  --surface2: #eee9df;
+  --border: #d4cdc0;
+  --ink: #1a1612;
+  --ink2: #4a4540;
+  --muted: #9a9288;
+  --accent-human: #2d6a4f;
+  --accent-ai: #c1440e;
+  --accent-mixed: #b5860d;
+  --accent-blue: #1a3a5c;
+  --tag-bg: #1a1612;
+  --tag-text: #f5f0e8;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'DM Mono', monospace;
+  min-height: 100vh;
+  position: relative;
+}
+
+/* Subtle paper texture overlay */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.6;
+}
+
+.wrap {
+  position: relative;
+  z-index: 1;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 0 24px 100px;
+}
+
+/* ── HEADER ── */
+header {
+  padding: 56px 0 48px;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 40px;
+  animation: riseIn 0.7s ease both;
+}
+
+.header-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  font-family: 'DM Serif Display', serif;
+  font-size: clamp(52px, 12vw, 96px);
+  line-height: 0.9;
+  letter-spacing: -3px;
+  color: var(--ink);
+}
+
+.brand em {
+  font-style: italic;
+  color: var(--accent-ai);
+}
+
+.header-meta {
+  text-align: right;
+  padding-top: 8px;
+}
+
+.edition-tag {
+  display: inline-block;
+  background: var(--tag-bg);
+  color: var(--tag-text);
+  font-size: 9px;
+  letter-spacing: 3px;
+  padding: 4px 10px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.tagline {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  line-height: 1.6;
+  max-width: 200px;
+  margin-left: auto;
+}
+
+.header-rule {
+  height: 1px;
+  background: var(--border);
+  margin: 20px 0 0;
+}
+
+/* ── API KEY ── */
+.api-strip {
+  background: var(--ink);
+  color: var(--bg);
+  padding: 16px 20px;
+  margin-bottom: 32px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  animation: riseIn 0.5s 0.1s ease both;
+}
+
+.api-strip label {
+  font-size: 9px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.api-strip input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #444;
+  color: var(--bg);
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  padding: 4px 0;
+  outline: none;
+  min-width: 180px;
+  transition: border-color 0.2s;
+}
+
+.api-strip input::placeholder { color: #555; }
+.api-strip input:focus { border-bottom-color: #aaa; }
+
+.api-note {
+  font-size: 9px;
+  color: #666;
+  width: 100%;
+  margin-top: -4px;
+}
+
+/* ── SECTION ── */
+.section {
+  margin-bottom: 32px;
+  animation: riseIn 0.5s 0.15s ease both;
+}
+
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.section-num {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+}
+
+.section-title {
+  font-family: 'DM Serif Display', serif;
+  font-size: 20px;
+  color: var(--ink);
+  font-style: italic;
+}
+
+.rule { height: 1px; background: var(--border); margin-bottom: 16px; }
+.rule-dark { height: 2px; background: var(--ink); margin-bottom: 16px; }
+
+/* ── TEXTAREA ── */
+textarea {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--ink);
+  color: var(--ink);
+  font-family: 'DM Mono', monospace;
+  font-size: 13px;
+  line-height: 1.75;
+  padding: 18px;
+  resize: vertical;
+  min-height: 200px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+textarea:focus { border-color: var(--ink); }
+textarea::placeholder { color: var(--muted); font-style: italic; }
+
+.char-count {
+  text-align: right;
+  font-size: 9px;
+  color: var(--muted);
+  margin-top: 6px;
+  letter-spacing: 1px;
+}
+
+/* ── BUTTONS ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  padding: 14px 28px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+}
+
+.btn:active { transform: scale(0.98); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+.btn-analyse {
+  background: var(--ink);
+  color: var(--bg);
+  width: 100%;
+  margin-top: 12px;
+}
+
+.btn-analyse:hover:not(:disabled) { background: var(--accent-ai); }
+
+.btn-humanise {
+  background: var(--accent-human);
+  color: #fff;
+  width: 100%;
+}
+
+.btn-humanise:hover:not(:disabled) { background: #1e4d38; }
+
+.btn-reanalyse {
+  background: var(--surface2);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--ink);
+  width: 100%;
+  margin-top: 10px;
+}
+
+.btn-reanalyse:hover:not(:disabled) { background: var(--border); }
+
+.btn-copy {
+  background: transparent;
+  color: var(--ink2);
+  border: 1px solid var(--border);
+  font-size: 9px;
+  padding: 7px 14px;
+}
+
+.btn-copy:hover { border-color: var(--ink); color: var(--ink); }
+.btn-copy.copied { border-color: var(--accent-human); color: var(--accent-human); }
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255,255,255,0.25);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: none;
+  flex-shrink: 0;
+}
+
+.spinner-dark {
+  border-color: rgba(0,0,0,0.15);
+  border-top-color: var(--ink);
+}
+
+.btn.loading .spinner { display: block; }
+.btn.loading .btn-label { opacity: 0.6; }
+
+/* ── RESULT PANEL ── */
+.result-panel {
+  display: none;
+  animation: riseIn 0.4s ease both;
+}
+
+.result-panel.show { display: block; }
+
+/* Score display */
+.score-display {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 24px;
+  align-items: center;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--ink);
+  margin-bottom: 16px;
+}
+
+.score-big {
+  font-family: 'DM Serif Display', serif;
+  font-size: 72px;
+  line-height: 1;
+  font-style: italic;
+}
+
+.score-right { display: flex; flex-direction: column; gap: 8px; }
+
+.verdict-word {
+  font-family: 'DM Serif Display', serif;
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+.bar-wrap { position: relative; }
+
+.bar-track {
+  height: 6px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 0%;
+  transition: width 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bar-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+.score-label {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+/* Signals */
+.signals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.signal-cell {
+  background: var(--surface);
+  padding: 14px 16px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.signal-pip {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+.signal-body { flex: 1; }
+
+.signal-name {
+  font-size: 8px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 3px;
+}
+
+.signal-finding { font-size: 11px; line-height: 1.5; color: var(--ink2); }
+
+.summary-strip {
+  background: var(--ink);
+  color: var(--bg);
+  padding: 16px 20px;
+  font-size: 12px;
+  line-height: 1.8;
+  border-left: 4px solid var(--accent-ai);
+}
+
+/* ── MODE SELECTOR ── */
+.mode-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--ink);
+  margin-bottom: 12px;
+}
+
+.mode-tile {
+  background: var(--surface);
+  padding: 14px 12px;
+  cursor: pointer;
+  border: none;
+  font-family: 'DM Mono', monospace;
+  text-align: left;
+  transition: background 0.15s;
+  color: var(--muted);
+}
+
+.mode-tile:hover { background: var(--surface2); color: var(--ink); }
+
+.mode-tile.active {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.mode-tile .t-icon { font-size: 20px; display: block; margin-bottom: 6px; }
+.mode-tile .t-name { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; font-weight: 500; display: block; margin-bottom: 3px; }
+.mode-tile .t-desc { font-size: 9px; opacity: 0.6; line-height: 1.4; }
+
+.mode-info-box {
+  background: var(--surface2);
+  border-left: 3px solid var(--accent-human);
+  padding: 10px 14px;
+  font-size: 11px;
+  color: var(--ink2);
+  line-height: 1.6;
+  margin-bottom: 14px;
+  display: none;
+}
+
+.mode-info-box.show { display: block; }
+
+/* ── OUTPUT ── */
+.output-box {
+  display: none;
+  animation: riseIn 0.4s ease both;
+}
+
+.output-box.show { display: block; }
+
+.output-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.output-label {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mode-pill {
+  background: var(--accent-human);
+  color: #fff;
+  font-size: 8px;
+  letter-spacing: 1px;
+  padding: 2px 8px;
+  text-transform: uppercase;
+}
+
+.output-text {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent-human);
+  padding: 18px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  min-height: 100px;
+  margin-bottom: 10px;
+}
+
+/* Re-analyse mini result */
+.mini-result {
+  display: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--ink);
+  padding: 16px 20px;
+  margin-top: 12px;
+  animation: riseIn 0.3s ease both;
+}
+
+.mini-result.show { display: block; }
+
+.mini-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mini-pct {
+  font-family: 'DM Serif Display', serif;
+  font-size: 40px;
+  font-style: italic;
+  line-height: 1;
+}
+
+.mini-verdict {
+  font-family: 'DM Serif Display', serif;
+  font-size: 16px;
+  font-style: italic;
+}
+
+.mini-summary { font-size: 11px; color: var(--ink2); line-height: 1.7; margin-top: 8px; }
+
+/* ── ERROR ── */
+.error-strip {
+  background: #fdf0ec;
+  border: 1px solid var(--accent-ai);
+  border-left: 4px solid var(--accent-ai);
+  color: var(--accent-ai);
+  padding: 12px 16px;
+  font-size: 11px;
+  line-height: 1.6;
+  margin-top: 12px;
+  display: none;
+}
+
+.error-strip.show { display: block; }
+
+/* ── FOOTER ── */
+footer {
+  border-top: 2px solid var(--ink);
+  padding: 20px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.footer-brand {
+  font-family: 'DM Serif Display', serif;
+  font-size: 18px;
+  font-style: italic;
+  color: var(--ink);
+}
+
+.footer-note { font-size: 9px; color: var(--muted); letter-spacing: 1px; }
+
+/* ── ANIMATIONS ── */
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 580px) {
+  .header-top { flex-direction: column; }
+  .header-meta { text-align: left; }
+  .tagline { margin-left: 0; max-width: none; }
+  .score-display { grid-template-columns: 1fr; gap: 12px; }
+  .score-big { font-size: 56px; }
+  .mode-row { grid-template-columns: 1fr; }
+  .signals-grid { grid-template-columns: 1fr; }
+  .api-strip { flex-direction: column; align-items: flex-start; gap: 8px; }
+  footer { flex-direction: column; align-items: flex-start; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <header>
+    <div class="header-top">
+      <div class="brand">PR<em>I</em>SM</div>
+      <div class="header-meta">
+        <div class="edition-tag">Free Edition · Gemini</div>
+        <p class="tagline">AI text detection &amp; humanisation. No cost. No card.</p>
+      </div>
+    </div>
+    <div class="header-rule"></div>
+  </header>
+
+  <!-- API KEY -->
+  <div class="api-strip">
+    <label>Gemini API Key</label>
+    <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off" spellcheck="false">
+    <p class="api-note">Free key from aistudio.google.com → Get API Key. No card required.</p>
+  </div>
+
+  <!-- 01 INPUT -->
+  <div class="section">
+    <div class="section-label">
+      <span class="section-num">01</span>
+      <span class="section-title">Paste your text</span>
+    </div>
+    <div class="rule-dark"></div>
+    <textarea id="inputText" placeholder="Paste any text here — essay, email, article, assignment, blog post..." oninput="updateCount()"></textarea>
+    <div class="char-count"><span id="charCount">0</span> characters · minimum 80</div>
+    <div class="error-strip" id="errorBox"></div>
+    <button class="btn btn-analyse" id="analyseBtn" onclick="analyse()">
+      <div class="spinner" id="analyseSpinner"></div>
+      <span class="btn-label" id="analyseLbl">Analyse Text</span>
+    </button>
+  </div>
+
+  <!-- 02 RESULTS -->
+  <div class="section result-panel" id="resultPanel">
+    <div class="section-label">
+      <span class="section-num">02</span>
+      <span class="section-title">Detection results</span>
+    </div>
+    <div class="rule-dark"></div>
+
+    <div class="score-display">
+      <div class="score-big" id="scoreBig">—</div>
+      <div class="score-right">
+        <span class="score-label">AI Probability</span>
+        <div class="verdict-word" id="verdictWord">—</div>
+        <div class="bar-wrap">
+          <div class="bar-track"><div class="bar-fill" id="barFill"></div></div>
+          <div class="bar-ends"><span>Human</span><span>Mixed</span><span>AI</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="signals-grid" id="signalsGrid"></div>
+    <div class="summary-strip" id="summaryStrip"></div>
+  </div>
+
+  <!-- 03 HUMANISER -->
+  <div class="section result-panel" id="humaniserPanel">
+    <div class="section-label">
+      <span class="section-num">03</span>
+      <span class="section-title">Humanise the text</span>
+    </div>
+    <div class="rule-dark"></div>
+
+    <div class="mode-row">
+      <button class="mode-tile" id="tile-academic" onclick="pickMode('academic')">
+        <span class="t-icon">📝</span>
+        <span class="t-name">Academic</span>
+        <span class="t-desc">Essays, reports, assignments</span>
+      </button>
+      <button class="mode-tile" id="tile-casual" onclick="pickMode('casual')">
+        <span class="t-icon">💬</span>
+        <span class="t-name">Casual</span>
+        <span class="t-desc">Blogs, social, general</span>
+      </button>
+      <button class="mode-tile" id="tile-professional" onclick="pickMode('professional')">
+        <span class="t-icon">📧</span>
+        <span class="t-name">Professional</span>
+        <span class="t-desc">Emails, workplace docs</span>
+      </button>
+    </div>
+
+    <div class="mode-info-box" id="modeInfoBox"></div>
+
+    <button class="btn btn-humanise" id="humaniseBtn" onclick="humanise()" disabled>
+      <div class="spinner" id="humaniseSpinner"></div>
+      <span class="btn-label" id="humaniseLbl">Select a mode first</span>
+    </button>
+
+    <!-- OUTPUT -->
+    <div class="output-box" id="outputBox">
+      <div style="height:16px;"></div>
+      <div class="output-header">
+        <div class="output-label">
+          Humanised output
+          <span class="mode-pill" id="modePill"></span>
+        </div>
+        <button class="btn btn-copy" id="copyBtn" onclick="copyOut()">Copy</button>
+      </div>
+      <div class="output-text" id="outputText"></div>
+
+      <button class="btn btn-reanalyse" id="reanalyseBtn" onclick="reanalyse()">
+        <div class="spinner spinner-dark" id="reanalyseSpinner"></div>
+        <span class="btn-label" id="reanalyseLbl">Re-Analyse Humanised Text</span>
+      </button>
+
+      <div class="mini-result" id="miniResult">
+        <div class="score-label" style="margin-bottom:10px;">Re-Analysis Score</div>
+        <div class="mini-row">
+          <div class="mini-verdict" id="miniVerdict">—</div>
+          <div class="mini-pct" id="miniPct">—</div>
+        </div>
+        <div class="bar-track" style="margin-bottom:4px;"><div class="bar-fill" id="miniBar"></div></div>
+        <div class="bar-ends"><span>Human</span><span>Mixed</span><span>AI</span></div>
+        <div class="mini-summary" id="miniSummary"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="footer-brand">PRISM</div>
+    <div class="footer-note">Powered by Google Gemini · Free to use · Results are probabilistic</div>
+  </footer>
+
+</div>
+
+<script>
+const GEMINI_URL = key => `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${key}`;
+
+let chosenMode = null;
+
+const modes = {
+  academic: {
+    label: 'Academic',
+    info: 'Formal but genuinely human — varied rhythm, confident analytical voice, no AI giveaway phrases. Suitable for university submission.',
+    prompt: `Rewrite the following text so it reads like a capable human student wrote it for a university essay or report. It must pass AI detection while remaining academically appropriate.
+
+Break every AI pattern deliberately:
+
+SENTENCE RHYTHM (biggest AI tell):
+- Constantly mix short and long sentences. Some short. Some much longer, pulling the analysis across multiple clauses before landing.
+- Never let three consecutive sentences be the same length or structure
+- Occasionally open with a subordinate clause: "Although X tends to suggest Y, the reality is more nuanced"
+- Use a short sentence to land a key point. Then move on.
+
+PARAGRAPH STRUCTURE:
+- Make paragraphs deliberately uneven — some two sentences, some five or six
+- Don't always open paragraphs with a topic sentence
+- Avoid perfectly mirrored structure throughout
+
+VOICE:
+- Write with a distinct confident student voice
+- Make direct assertions: "This represents a significant shift" — not "It could be argued that this may represent"
+- Use hedging only where genuinely appropriate
+- Banned phrases: "it is worth noting", "delve into", "in today's world", "moreover", "furthermore", "in conclusion", "tapestry", "landscape", "navigate", "leverage", "utilize", "overall", "it is important to consider", "multifaceted"
+
+NATURALNESS:
+- Contractions sparingly where natural: "doesn't", "it's"
+- Specific concrete statements over vague generalisations
+- Sound like someone who actually understands the topic
+
+Return ONLY the rewritten text. No preamble, no quotes, no explanation.`
+  },
+  casual: {
+    label: 'Casual',
+    info: 'Conversational, real personality, natural imperfection. Good for blogs, social posts, or general writing.',
+    prompt: `Rewrite the following text to sound like a real human writing casually — a blog post, newsletter, or informal piece.
+
+RULES:
+- Vary sentence length dramatically. Some very short. Some long and winding. Even fragments occasionally. Like this.
+- Remove all AI filler: "it's worth noting", "delve into", "in conclusion", "furthermore", "moreover", "in today's world", "tapestry", "overall"
+- Add personality and real opinion — take a stance, have a view, be direct
+- Use casual connectors naturally: "so", "but", "and" starting sentences, "honestly", "actually", "look", "the thing is"
+- Break perfect paragraph structure — uneven, messy, real
+- Use contractions freely (don't, it's, you're, they've, we're)
+- Specific concrete details over vague generalisations
+- Trust the reader — don't over-explain or wrap up neatly at the end
+- Sound like a real person, not a content farm
+
+Return ONLY the rewritten text. No preamble, no quotes, no explanation.`
+  },
+  professional: {
+    label: 'Professional',
+    info: 'Clear, confident, direct. Warm but not casual. Built to pass detection while staying fully professional.',
+    prompt: `Rewrite the following text so it reads like a confident experienced professional wrote it — for a work email, business report, or professional document. Must pass AI detection.
+
+RULES:
+
+RHYTHM:
+- Mix short and long sentences constantly. A short punchy sentence after a long one reads as human. Never let rhythm settle.
+- Vary sentence openings — not always subject-verb
+- Occasionally use a very short sentence to make a point land
+
+PARAGRAPHS:
+- Vary paragraph length deliberately. Some one sentence. Some four or five.
+- Don't structure every paragraph identically
+
+VOICE:
+- Direct and confident — cut unnecessary hedging
+- Write like someone who knows their subject and respects the reader's time
+- Banned phrases: "please do not hesitate", "as per", "going forward", "leverage", "synergy", "utilize", "it is worth noting", "in today's fast-paced world", "multifaceted", "delve into", "overall"
+- Contractions where natural: it's, we're, I'll
+
+TONE:
+- Warm but not chatty
+- Acknowledge complexity honestly rather than smoothing everything over
+- Sounds like a real person, not a template
+
+Return ONLY the rewritten text. No preamble, no quotes, no explanation.`
+  }
+};
+
+const DETECT_PROMPT = text => `You are an expert AI text detector. Analyse the following text and determine if it was written by a human or AI (ChatGPT, Gemini, Claude, etc.).
+
+Analyse: sentence length variation, AI filler phrases, tonal consistency, specificity vs vagueness, structural predictability, voice and personality.
+
+Respond ONLY with valid JSON, nothing else, no markdown fences:
+{"ai_probability":<0-100>,"verdict":"<Likely Human|Possibly Human|Mixed|Possibly AI|Likely AI>","signals":[{"label":"<name>","finding":"<brief>","type":"<ai|human|neutral>"},{"label":"<name>","finding":"<brief>","type":"<ai|human|neutral>"},{"label":"<name>","finding":"<brief>","type":"<ai|human|neutral>"},{"label":"<name>","finding":"<brief>","type":"<ai|human|neutral>"},{"label":"<name>","finding":"<brief>","type":"<ai|human|neutral>"}],"summary":"<2-3 sentence explanation>"}
+
+TEXT:
+"""
+${text}
+"""`;
+
+async function callGemini(prompt) {
+  const key = document.getElementById('apiKey').value.trim();
+  if (!key) throw new Error('Please enter your Gemini API key.');
+
+  const res = await fetch(GEMINI_URL(key), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.7, maxOutputTokens: 2048 }
+    })
+  });
+
+  if (!res.ok) {
+    let msg = `API error ${res.status}`;
+    try { const err = await res.json(); msg = err.error?.message || msg; } catch(e) {}
+    if (res.status === 400) msg = 'Invalid API key. Double-check your Gemini key.';
+    if (res.status === 403) msg = 'API key denied. Ensure Gemini API is enabled at aistudio.google.com.';
+    if (res.status === 429) msg = 'Rate limit reached. Wait a moment and try again.';
+    throw new Error(msg);
+  }
+
+  const data = await res.json();
+  const txt = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!txt) throw new Error('Empty response from Gemini. Please try again.');
+  return txt;
+}
+
+function updateCount() {
+  document.getElementById('charCount').textContent = document.getElementById('inputText').value.length;
+}
+
+function showError(msg) {
+  const b = document.getElementById('errorBox');
+  b.textContent = msg;
+  b.classList.add('show');
+}
+
+function clearError() {
+  document.getElementById('errorBox').classList.remove('show');
+}
+
+function setLoad(btnId, spId, lblId, on, lbl) {
+  const btn = document.getElementById(btnId);
+  const sp = document.getElementById(spId);
+  const lb = document.getElementById(lblId);
+  btn.disabled = on;
+  sp.style.display = on ? 'block' : 'none';
+  lb.textContent = on ? 'Working...' : lbl;
+  on ? btn.classList.add('loading') : btn.classList.remove('loading');
+}
+
+function scoreColor(pct) {
+  return pct >= 70 ? 'var(--accent-ai)' : pct >= 40 ? 'var(--accent-mixed)' : 'var(--accent-human)';
+}
+
+async function analyse() {
+  clearError();
+  const text = document.getElementById('inputText').value.trim();
+  if (text.length < 80) return showError('Paste at least 80 characters for a reliable result.');
+
+  setLoad('analyseBtn', 'analyseSpinner', 'analyseLbl', true, 'Analyse Text');
+
+  try {
+    const raw = await callGemini(DETECT_PROMPT(text));
+    const clean = raw.replace(/```json|```/g, '').trim();
+    const result = JSON.parse(clean);
+    renderDetect(result, 'main');
+  } catch(e) {
+    showError('Error: ' + e.message);
+  } finally {
+    setLoad('analyseBtn', 'analyseSpinner', 'analyseLbl', false, 'Analyse Text');
+  }
+}
+
+function renderDetect(r, type) {
+  const pct = r.ai_probability;
+  const col = scoreColor(pct);
+
+  if (type === 'main') {
+    document.getElementById('scoreBig').textContent = pct + '%';
+    document.getElementById('scoreBig').style.color = col;
+    document.getElementById('verdictWord').textContent = r.verdict;
+    document.getElementById('verdictWord').style.color = col;
+    document.getElementById('barFill').style.background = col;
+    document.getElementById('summaryStrip').textContent = r.summary;
+    document.getElementById('summaryStrip').style.borderLeftColor = col;
+
+    const grid = document.getElementById('signalsGrid');
+    grid.innerHTML = '';
+    r.signals.forEach(s => {
+      const pip = s.type === 'ai' ? 'var(--accent-ai)' : s.type === 'human' ? 'var(--accent-human)' : 'var(--muted)';
+      grid.innerHTML += `<div class="signal-cell"><div class="signal-pip" style="background:${pip}"></div><div class="signal-body"><span class="signal-name">${s.label}</span><div class="signal-finding">${s.finding}</div></div></div>`;
+    });
+
+    document.getElementById('resultPanel').classList.add('show');
+    document.getElementById('humaniserPanel').classList.add('show');
+    document.getElementById('outputBox').classList.remove('show');
+    document.getElementById('miniResult').classList.remove('show');
+
+    setTimeout(() => { document.getElementById('barFill').style.width = pct + '%'; }, 100);
+    document.getElementById('resultPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  } else {
+    document.getElementById('miniPct').textContent = pct + '%';
+    document.getElementById('miniPct').style.color = col;
+    document.getElementById('miniVerdict').textContent = r.verdict;
+    document.getElementById('miniVerdict').style.color = col;
+    document.getElementById('miniBar').style.background = col;
+    document.getElementById('miniSummary').textContent = r.summary;
+    document.getElementById('miniResult').classList.add('show');
+    setTimeout(() => { document.getElementById('miniBar').style.width = pct + '%'; }, 100);
+    document.getElementById('miniResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function pickMode(m) {
+  chosenMode = m;
+  document.querySelectorAll('.mode-tile').forEach(t => t.classList.remove('active'));
+  document.getElementById('tile-' + m).classList.add('active');
+  const infoBox = document.getElementById('modeInfoBox');
+  infoBox.textContent = modes[m].info;
+  infoBox.classList.add('show');
+  document.getElementById('humaniseBtn').disabled = false;
+  document.getElementById('humaniseLbl').textContent = 'Humanise — ' + modes[m].label;
+}
+
+async function humanise() {
+  if (!chosenMode) return;
+  const text = document.getElementById('inputText').value.trim();
+  if (!text) return;
+
+  const lbl = 'Humanise — ' + modes[chosenMode].label;
+  setLoad('humaniseBtn', 'humaniseSpinner', 'humaniseLbl', true, lbl);
+
+  const prompt = modes[chosenMode].prompt + '\n\nORIGINAL TEXT:\n"""\n' + text + '\n"""';
+
+  try {
+    const out = await callGemini(prompt);
+    document.getElementById('outputText').textContent = out.trim();
+    document.getElementById('modePill').textContent = modes[chosenMode].label;
+    document.getElementById('outputBox').classList.add('show');
+    document.getElementById('miniResult').classList.remove('show');
+    document.getElementById('reanalyseLbl').textContent = 'Re-Analyse Humanised Text';
+    document.getElementById('copyBtn').textContent = 'Copy';
+    document.getElementById('copyBtn').classList.remove('copied');
+    document.getElementById('outputBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch(e) {
+    showError('Humaniser error: ' + e.message);
+  } finally {
+    setLoad('humaniseBtn', 'humaniseSpinner', 'humaniseLbl', false, lbl);
+  }
+}
+
+async function reanalyse() {
+  const text = document.getElementById('outputText').textContent.trim();
+  if (!text) return;
+
+  setLoad('reanalyseBtn', 'reanalyseSpinner', 'reanalyseLbl', true, 'Re-Analyse Humanised Text');
+
+  try {
+    const raw = await callGemini(DETECT_PROMPT(text));
+    const clean = raw.replace(/```json|```/g, '').trim();
+    const result = JSON.parse(clean);
+    renderDetect(result, 'mini');
+  } catch(e) {
+    showError('Re-analysis error: ' + e.message);
+  } finally {
+    setLoad('reanalyseBtn', 'reanalyseSpinner', 'reanalyseLbl', false, 'Re-Analyse Humanised Text');
+  }
+}
+
+function copyOut() {
+  const text = document.getElementById('outputText').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.textContent = 'Copied ✓';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+</script>
+</body>
+</html>
